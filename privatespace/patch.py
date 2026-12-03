@@ -12,16 +12,35 @@ print('copied sources')
 mp = 'app/src/main/AndroidManifest.xml'
 s = open(mp, encoding='utf-8').read()
 
-pat = re.compile(
-    r'<intent-filter\b[^>]*>(?:(?!</intent-filter>).)*?android\.intent\.action\.MAIN(?:(?!</intent-filter>).)*?</intent-filter>',
-    re.S)
-found = pat.findall(s)
-print('launcher filters found:', len(found))
-if len(found) != 1:
+BASE_PKG = 'top.niunaijun.blackboxa'
+li = s.find('android.intent.category.LAUNCHER')
+if li < 0:
     print('--- MANIFEST START ---')
     print(s[:6000])
-    sys.exit('Could not find exactly one launcher intent-filter')
-s = pat.sub('', s, count=1)
+    sys.exit('No LAUNCHER category found in manifest')
+start = s.rfind('<activity', 0, li)
+m = re.match(r'<activity(-alias)?\b[^>]*>', s[start:], re.S)
+if not m:
+    print(s[:6000])
+    sys.exit('Could not read the launcher activity tag')
+tag = m.group(0)
+attr = 'android:targetActivity' if m.group(1) else 'android:name'
+nm = re.search(attr + r'\s*=\s*"([^"]+)"', tag)
+if not nm:
+    print(tag)
+    sys.exit('Could not read the launcher activity name')
+target = nm.group(1)
+if target.startswith('.'):
+    target = BASE_PKG + target
+elif '.' not in target:
+    target = BASE_PKG + '.' + target
+print('original launcher activity:', target)
+open(os.path.join(DST, 'LauncherTarget.kt'), 'w').write(
+    'package top.niunaijun.blackboxa.vault\n\nobject LauncherTarget {\n    const val NAME = "' + target + '"\n}\n')
+
+# remove the LAUNCHER category everywhere; LockActivity becomes the only launcher
+s, removed = re.subn(r'<category\s+android:name="android\.intent\.category\.LAUNCHER"\s*/>', '', s)
+print('launcher categories removed:', removed)
 
 components = '''
         <activity

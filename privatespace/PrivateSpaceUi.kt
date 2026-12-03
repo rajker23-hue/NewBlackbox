@@ -118,7 +118,11 @@ class LockActivity : FragmentActivity() {
     }
 
     private fun proceed() {
-        if (!relock) startActivity(Intent(this, MainActivity::class.java))
+        if (!relock) {
+            // open the app's original start screen (read from its manifest at build time)
+            val target: Class<*> = try { Class.forName(LauncherTarget.NAME) } catch (e: Exception) { MainActivity::class.java }
+            startActivity(Intent(this, target))
+        }
         finish()
     }
 

@@ -81,20 +81,37 @@ open(icon_dir + '/ps_icon.xml', 'w').write('''<?xml version="1.0" encoding="utf-
         android:pathData="M42,50v-8a12,12 0,0 1,24 0v8"/>
 </vector>
 ''')
+# Set icon / label / allowBackup on <application>. Library manifests (Bcore) may define the
+# same attributes, so mark them tools:replace or the manifest merger fails.
 app_tag = re.search(r'<application\b[^>]*>', s, re.S)
-if app_tag:
-    old_tag = app_tag.group(0)
-    new_tag = re.sub(r'\s+android:roundIcon="[^"]*"', '', old_tag)
-    if re.search(r'android:icon="[^"]*"', new_tag):
-        new_tag = re.sub(r'android:icon="[^"]*"', 'android:icon="@drawable/ps_icon"', new_tag)
-    else:
-        new_tag = new_tag.replace('<application', '<application android:icon="@drawable/ps_icon"', 1)
-    s = s.replace(old_tag, new_tag, 1)
-    print('icon patched')
+if not app_tag:
+    sys.exit('No <application> tag found')
+old_tag = app_tag.group(0)
+t = re.sub(r'\s+android:roundIcon="[^"]*"', '', old_tag)
 
-s, n = re.subn(r'(<application[^>]*?android:label=")[^"]*(")', r'\g<1>Private Space\g<2>', s, count=1, flags=re.S)
-print('label patched:', n)
-s = s.replace('android:allowBackup="true"', 'android:allowBackup="false"')
+def set_attr(tag, name, value):
+    if re.search(name + '="[^"]*"', tag):
+        return re.sub(name + '="[^"]*"', name + '="' + value + '"', tag, count=1)
+    return tag.replace('<application', '<application ' + name + '="' + value + '"', 1)
+
+t = set_attr(t, 'android:icon', '@drawable/ps_icon')
+t = set_attr(t, 'android:label', 'Private Space')
+t = set_attr(t, 'android:allowBackup', 'false')
+
+wanted = ['android:icon', 'android:label', 'android:allowBackup']
+mrep = re.search(r'tools:replace="([^"]*)"', t)
+if mrep:
+    have = [x.strip() for x in mrep.group(1).split(',') if x.strip()]
+    for w in wanted:
+        if w not in have:
+            have.append(w)
+    t = t.replace(mrep.group(0), 'tools:replace="' + ','.join(have) + '"')
+else:
+    t = t.replace('<application', '<application tools:replace="' + ','.join(wanted) + '"', 1)
+s = s.replace(old_tag, t, 1)
+if 'xmlns:tools=' not in s:
+    s = s.replace('<manifest', '<manifest xmlns:tools="http://schemas.android.com/tools"', 1)
+print('application tag patched')
 open(mp, 'w', encoding='utf-8').write(s)
 print('manifest patched')
 
